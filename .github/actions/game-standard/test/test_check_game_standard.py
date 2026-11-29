@@ -53,6 +53,7 @@ def manifest(
     web_build: str | None = None,
     web_url: str | None = None,
     rules_section: bool = True,
+    profile: bool | None = None,
     **lines: str,
 ) -> str:
     """A manifest that passes on its own; keyword arguments replace its lines.
@@ -107,6 +108,22 @@ def manifest(
         body += ["[paths]", f"calendar = {json.dumps(calendar)}", ""]
     if rules_section:
         body += ["[rules]", *(f"{json.dumps(rule)} = {json.dumps(value)}" for rule, value in entries.items()), ""]
+    if profile is None:
+        profile = top["standard"] == f'standard = "{RULES["standard"]}"'
+    if profile:
+        recipes = {
+            "card-board": "layer2-tabletop", "casual": "layer2-casual", "tactical-fps": "layer2-tactical-fps",
+        }
+        layers = ["layer0-app", "layer1-game", *(recipes[m] for m in modules if m in recipes)]
+        body[0:0] = [
+            "schema_version = 1", 'product = "ab12"', 'owner_rd = "rd"', 'owner_ops = "ops"',
+            f"layers = {json.dumps(layers)}",
+        ]
+        for group, keys in (
+            ("gates", check_game_standard.ROOT_GATES), ("gates.runtime", check_game_standard.RUNTIME_GATES),
+            ("gates.game_feel", check_game_standard.FEEL_GATES), ("gates.netcode", check_game_standard.NETCODE_GATES),
+        ):
+            body += [f"[{group}]", *(f'{json.dumps(key)} = "required"' for key in keys), ""]
     return "\n".join(body) + "\n"
 
 
@@ -166,9 +183,9 @@ class GameStandardTests(unittest.TestCase):
         multiplayer_must = next(
             rule["id"] for rule in RULES["rules"] if rule["level"] == "MUST" and rule["module"] == "multiplayer"
         )
-        self.assertPasses(repo(manifest(modules=(), drop=(multiplayer_must,))))
+        self.assertPasses(repo(manifest(modules=("casual",), drop=(multiplayer_must,))))
         self.assertFails(
-            repo(manifest(modules=("multiplayer",), drop=(multiplayer_must,))),
+            repo(manifest(modules=("casual", "multiplayer"), drop=(multiplayer_must,))),
             says=f"{multiplayer_must} has no status in [rules] (a multiplayer MUST)",
         )
 
@@ -189,6 +206,32 @@ class GameStandardTests(unittest.TestCase):
             )
         self.assertFails(repo(manifest(standard='standard = "0.9"')), says=f"standard must be {listed}")
         self.assertFails(repo(manifest(standard="standard = 1.1")), says=f"standard must be {listed}")
+
+    def test_v1_profile_required_and_tactical_fps_is_strict(self) -> None:
+        self.assertFails(repo(manifest(profile=False)), says="schema_version must be integer 1")
+        fps = manifest(modules=("tactical-fps",))
+        self.assertPasses(repo(fps))
+        self.assertFails(repo(fps.replace('action_buffer" = "required"', 'action_buffer" = "opt_out"')),
+                         says="game_feel.action_buffer is required by the profile")
+        self.assertFails(repo(fps.replace('"layer2-tactical-fps"', '"layer2-casual"')), says="layers must start")
+        self.assertFails(repo(manifest(modules=("tactical-fps",), drop=("GS-MOD-FPS-1",))),
+                         says="GS-MOD-FPS-1 has no status")
+
+    def test_opt_out_has_exactly_one_current_bounded_record(self) -> None:
+        base = manifest().replace('"action_buffer" = "required"', '"action_buffer" = "opt_out"')
+        record = ('\n[opt_outs."game_feel.action_buffer"]\nreason = "No timing-sensitive action"\n'
+                  'reviewed_at = "2026-09-27"\nexpires_at = "2026-12-26"\n')
+        self.assertPasses(repo(base + record))  # Exactly 90 days.
+        for bad in (
+            "", record.replace("12-26", "12-27"), record.replace("12-26", "09-27"),
+            record.replace('09-27', '09-28'), record.replace('No timing-sensitive action', '  '),
+            record.replace('12-26', '11-31'), record.replace('"2026-12-26"', '2026-12-26'),
+        ):
+            with self.subTest(record=bad):
+                self.assertFails(repo(base + bad), says="game_feel.action_buffer needs a reason and valid dates")
+        self.assertFails(repo(manifest() + record), says="without an opt_out gate")
+        self.assertFails(repo(base.replace('"render.budgets"', '"render.budgetz"') + record),
+                         says="unknown gate runtime.render.budgetz")
 
     def test_known_standards(self) -> None:
         self.assertEqual(check_game_standard.known_standards("1.3"), ("1.3", "1.2", "1.1", "1.0"))
@@ -404,13 +447,13 @@ class GameStandardTests(unittest.TestCase):
             says='audience = "kids" declares the kids module',
         )
         self.assertFails(
-            repo(manifest(modules=("kids",), simulated_gambling="simulated_gambling = true")),
+            repo(manifest(modules=("casual", "kids"), simulated_gambling="simulated_gambling = true")),
             says="the kids module forbids simulated_gambling = true",
         )
         self.assertPasses(
             repo(
                 manifest(
-                    modules=("kids",),
+                    modules=("casual", "kids"),
                     audience='audience = "kids"',
                     simulated_gambling="simulated_gambling = false",
                 )

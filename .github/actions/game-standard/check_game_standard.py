@@ -10,8 +10,8 @@ uses only the Python standard library.
 Mode `pr` checks:
 
   * `game-standard.toml` exists and parses as TOML;
-  * `standard` is a known version (`1.2` is current; `1.1` and `1.0` are still
-    accepted with a warning asking for `1.2`), `title` is a well-formed title ID,
+  * `standard` is a known version (older versions warn), `title` is a well-formed title ID,
+    version 1.6 and newer declare a v1 layer profile and bounded opt-outs;
     `audience` is general or kids, `modules` are known module names (`core` is
     implicit and must not be listed), `age_rating` is a string,
     `simulated_gambling` is a boolean, `locales` is a non-empty list;
@@ -408,6 +408,100 @@ def check_web_build(root: pathlib.Path, web_build: object, where: str) -> list[F
     return []
 
 
+ROOT_GATES = (
+    "subscription_7path", "fail_closed_safety", "promise_equals_reality",
+    "platform_first_contracts", "cold_user_60s", "visual_craft_dual_viewport",
+    "runtime_budgets", "human_authentic_ux", "ledger_and_data_rights",
+)
+RUNTIME_GATES = ("web.cold_start", "web.mobile_matrix", "ui.typography_a11y", "native.lifecycle", "render.budgets")
+FEEL_GATES = ("motion_timing", "impact_camera", "layered_feedback", "tactile_ui", "action_buffer", "spatial_audio")
+NETCODE_GATES = ("authority_replay", "reconnect", "prediction_lag", "fair_play")
+RECIPE_MODULES = {"layer2-tabletop": "card-board", "layer2-tactical-fps": "tactical-fps", "layer2-casual": "casual"}
+
+
+def valid_opt_out(entry: object, today: date) -> bool:
+    if not isinstance(entry, dict) or set(entry) != {"reason", "reviewed_at", "expires_at"}:
+        return False
+    reason = entry["reason"]
+    dates = (entry["reviewed_at"], entry["expires_at"])
+    if not isinstance(reason, str) or not reason.strip() or not all(
+        isinstance(value, str) and WAIVER_DATE.fullmatch(value) for value in dates
+    ):
+        return False
+    try:
+        reviewed, expires = (date.fromisoformat(value) for value in dates)
+    except ValueError:
+        return False
+    return reviewed <= today < expires and (expires - reviewed).days <= 90
+
+
+def check_profile(data: dict, declared: list[str], where: str, today: date) -> list[Finding]:
+    """Check manifest shape and applicability, not runtime evidence."""
+    findings: list[Finding] = []
+
+    def error(message: str) -> None:
+        findings.append(Finding(where, message))
+
+    if type(data.get("schema_version")) is not int or data["schema_version"] != 1:
+        error("schema_version must be integer 1")
+    if not isinstance(data.get("product"), str) or data["product"] != data.get("title"):
+        error("product must match title")
+    for field in ("owner_rd", "owner_ops"):
+        if not isinstance(data.get(field), str) or not data[field].strip():
+            error(f"{field} must be a non-empty owner identifier")
+
+    layers = data.get("layers")
+    recipes = {layer for layer, module in RECIPE_MODULES.items() if module in declared}
+    if (
+        not isinstance(layers, list) or not all(isinstance(layer, str) for layer in layers)
+        or layers[:2] != ["layer0-app", "layer1-game"] or not recipes
+        or set(layers[2:]) != recipes or len(layers[2:]) != len(recipes)
+    ):
+        error("layers must start with layer0-app, layer1-game and list each declared genre recipe once")
+
+    required = {"game_feel.motion_timing", "game_feel.layered_feedback", "game_feel.tactile_ui"}
+    if {"card-board", "tactical-fps", "multiplayer"}.intersection(declared):
+        required.update(f"netcode.{gate}" for gate in ("authority_replay", "reconnect", "fair_play"))
+    if "tactical-fps" in declared:
+        required.update(f"game_feel.{gate}" for gate in FEEL_GATES)
+        required.update(("netcode.prediction_lag", "runtime.render.budgets"))
+
+    gates = data.get("gates")
+    if not isinstance(gates, dict):
+        return findings + [Finding(where, "[gates] must be a table")]
+    opt_out_keys: set[str] = set()
+    children = {"runtime": RUNTIME_GATES, "game_feel": FEEL_GATES, "netcode": NETCODE_GATES}
+    for group, keys in (("", ROOT_GATES), *children.items()):
+        table = gates.get(group) if group else {key: value for key, value in gates.items() if key not in children}
+        prefix = f"{group}." if group else ""
+        if not isinstance(table, dict):
+            error(f"[gates.{group}] must be a table")
+            continue
+        for key in sorted(table.keys() - set(keys)):
+            error(f"unknown gate {prefix}{key}")
+        for key in keys:
+            gate = prefix + key
+            state = table.get(key)
+            if state not in ("required", "opt_out"):
+                error(f"{gate} must be declared required or opt_out")
+            elif state == "opt_out":
+                opt_out_keys.add(gate)
+                if gate in required:
+                    error(f"{gate} is required by the profile and cannot be opted out")
+
+    opt_outs = data.get("opt_outs", {})
+    if not isinstance(opt_outs, dict):
+        error("[opt_outs] must be a table")
+    else:
+        for gate in sorted(opt_outs.keys() - opt_out_keys):
+            error(f"{gate} has an opt-out record without an opt_out gate")
+        for gate in sorted(opt_out_keys):
+            if not valid_opt_out(opt_outs.get(gate), today):
+                error(f"{gate} needs a reason and valid dates: reviewed_at <= today < expires_at, at most 90 days")
+
+    return findings
+
+
 def check_manifest(
     data: dict,
     rules: dict,
@@ -458,6 +552,11 @@ def check_manifest(
                 findings.append(Finding(where, f'module "{module}" is listed twice'))
             else:
                 declared.append(module)
+
+    if "1.6" in known and standard in known[:known.index("1.6") + 1]:
+        findings.extend(check_profile(data, declared, where, today))
+    elif {"schema_version", "layers", "gates", "opt_outs"}.intersection(data) or "tactical-fps" in declared:
+        findings.append(Finding(where, "layer profiles require standard 1.6 or newer"))
 
     age_rating = data.get("age_rating")
     if not isinstance(age_rating, str) or not age_rating.strip():
