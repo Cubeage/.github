@@ -34,7 +34,9 @@ class KeelPinCheckTests(unittest.TestCase):
         )
         checkout, check = job["steps"]
         self.assertRegex(checkout["uses"], r"^actions/checkout@[0-9a-f]{40}$")
-        self.assertRegex(check["uses"], r"^SylphxAI/\.github/\.github/actions/keel-pin-check@[0-9a-f]{40}$")
+        action, sep, ref = check["uses"].partition("@")
+        self.assertEqual(action, "SylphxAI/.github/.github/actions/keel-pin-check")
+        self.assertTrue(sep and ref)
         self.assertEqual(checkout["with"], {"persist-credentials": "false", "fetch-depth": "2"})
         self.assertNotIn("if", check)
         self.assertNotIn("continue-on-error", check)

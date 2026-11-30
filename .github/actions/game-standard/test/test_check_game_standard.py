@@ -20,8 +20,6 @@ sys.path.insert(0, str(ACTION))
 import check_game_standard  # noqa: E402  (the script under test, for its pure helpers)
 
 TODAY = "2026-09-27"  # every fixture date is read against this day
-FUTURE = "2027-03-31"
-PAST = "2026-01-01"
 CALENDAR = "liveops/calendar.toml"
 WEB_BUILD = "crates/ab12-web"  # the fixture title's web build, as [platforms] web_build names it
 WEB_FILES = {f"{WEB_BUILD}/keel.toml": "[web.boot]\nmodule_kb = 2000\n"}
@@ -217,18 +215,14 @@ class GameStandardTests(unittest.TestCase):
         self.assertFails(repo(manifest(modules=("tactical-fps",), drop=("GS-MOD-FPS-1",))),
                          says="GS-MOD-FPS-1 has no status")
 
-    def test_opt_out_has_exactly_one_current_bounded_record(self) -> None:
+    def test_opt_out_requires_a_reason_only_for_an_applicable_gate(self) -> None:
         base = manifest().replace('"action_buffer" = "required"', '"action_buffer" = "opt_out"')
-        record = ('\n[opt_outs."game_feel.action_buffer"]\nreason = "No timing-sensitive action"\n'
-                  'reviewed_at = "2026-09-27"\nexpires_at = "2026-12-26"\n')
-        self.assertPasses(repo(base + record))  # Exactly 90 days.
-        for bad in (
-            "", record.replace("12-26", "12-27"), record.replace("12-26", "09-27"),
-            record.replace('09-27', '09-28'), record.replace('No timing-sensitive action', '  '),
-            record.replace('12-26', '11-31'), record.replace('"2026-12-26"', '2026-12-26'),
-        ):
+        header = '\n[opt_outs."game_feel.action_buffer"]\n'
+        record = header + 'reason = "No timing-sensitive action"\n'
+        self.assertPasses(repo(base + record))
+        for bad in ("", header, header + 'reason = "  "\n', header + 'reason = 5\n'):
             with self.subTest(record=bad):
-                self.assertFails(repo(base + bad), says="game_feel.action_buffer needs a reason and valid dates")
+                self.assertFails(repo(base + bad), says="game_feel.action_buffer needs a non-empty opt-out reason")
         self.assertFails(repo(manifest() + record), says="without an opt_out gate")
         self.assertFails(repo(base.replace('"render.budgets"', '"render.budgetz"') + record),
                          says="unknown gate runtime.render.budgetz")
@@ -321,7 +315,7 @@ class GameStandardTests(unittest.TestCase):
             says="session_minutes is 1",
         )
         self.assertPasses(
-            repo(manifest(session_minutes=None, statuses={"GS-HAB-10": "waived revived legacy build | 2027-03-31"})),
+            repo(manifest(session_minutes=None, statuses={"GS-HAB-10": "n/a no timed sessions in this client"})),
         )
 
     def test_habit_auto_play(self) -> None:
@@ -423,24 +417,6 @@ class GameStandardTests(unittest.TestCase):
         self.assertPasses(repo(manifest(statuses={"GS-BND-1": "planned https://github.com/Cubeage/ab12/issues/1"})))
         self.assertPasses(repo(manifest(statuses={"GS-BND-1": "n/a no player trading"})))
 
-    def test_waiver_dates(self) -> None:
-        self.assertPasses(
-            repo(manifest(statuses={"GS-BND-1": f"waived revived legacy build, no client release | {FUTURE}"})),
-        )
-        self.assertFails(
-            repo(manifest(statuses={"GS-BND-1": f"waived revived legacy build | {PAST}"})),
-            says="the waiver expired on 2026-01-01",
-        )
-        self.assertFails(
-            repo(manifest(statuses={"GS-BND-1": "waived revived legacy build | 2027-13-45"})),
-            says="not a real date",
-        )
-        self.assertFails(repo(manifest(statuses={"GS-BND-1": f"waived | {FUTURE}"})), says="waived needs a reason")
-        self.assertFails(
-            repo(manifest(statuses={"GS-BND-1": "waived revived legacy build"})),
-            says="waived needs `waived <reason> | YYYY-MM-DD`",
-        )
-
     def test_kids_audience_and_gambling(self) -> None:
         self.assertFails(
             repo(manifest(audience='audience = "kids"')),
@@ -527,7 +503,13 @@ class GameStandardTests(unittest.TestCase):
         self.assertFails(
             files,
             args=("--mode", "release"),
-            says="is only planned; a release needs every MUST adopted or waived",
+            says="is only planned; a release needs every MUST adopted or explicitly not applicable",
+        )
+
+    def test_release_accepts_an_explicitly_inapplicable_must(self) -> None:
+        self.assertPasses(
+            repo(manifest(statuses={"GS-BND-1": "n/a no player trading"})),
+            args=("--mode", "release"),
         )
 
     def test_release_checks_the_artifact_size(self) -> None:

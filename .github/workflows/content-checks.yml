@@ -1,10 +1,6 @@
 name: content-checks
 
-# Company content rules on added lines only (SylphxAI/.github shared actions).
-# - plain-language (owner standards/docs.md): advisory permanently; it warns and
-#   never blocks, because a term list is never complete.
-# - zh-hant (owner standards/experience.md): advisory until 2026-10-02. On that
-#   date drop its continue-on-error and make the "zh-hant" check required.
+# Advisory Traditional Chinese check and runner validation.
 on:
   workflow_call:
 
@@ -16,16 +12,6 @@ permissions:
   contents: read
 
 jobs:
-  plain-language:
-    runs-on: ubuntu-latest
-    timeout-minutes: 5
-    steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
-        with:
-          fetch-depth: 0
-      - uses: SylphxAI/.github/.github/actions/plain-language@f9176dad2e49c6b99d75f1506fafac84632fe870
-        continue-on-error: true
-
   zh-hant:
     runs-on: ubuntu-latest
     timeout-minutes: 5

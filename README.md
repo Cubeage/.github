@@ -21,7 +21,7 @@ jobs:
   keel-pin-check:
     permissions:
       contents: read
-    uses: Cubeage/.github/.github/workflows/keel-pin-check.yml@<merged-commit-sha>
+    uses: Cubeage/.github/.github/workflows/keel-pin-check.yml@main
     secrets:
       CUBEAGE_CI_READER_APP_ID: ${{ secrets.CUBEAGE_CI_READER_APP_ID }}
       CUBEAGE_CI_READER_APP_KEY: ${{ secrets.CUBEAGE_CI_READER_APP_KEY }}
@@ -46,10 +46,8 @@ standalone trigger or manual workflow must remain available.
   wait for the cheap gate, `ci-ok` is the required check. It calls the
   reusable `changes.yml`, `cache-toolchain` and `needs-pass` in
   `SylphxAI/.github`; the recipe is its `docs/ci-template.md`.
-- `.github/workflows/content-checks.yml`: this repository's own content checks.
-  Every Cubeage repository carries its own copy calling the shared
-  `SylphxAI/.github` actions: `plain-language` (advisory, never blocks) and
-  `zh-hant` (advisory until 2026-10-02, then a required check).
+- `.github/workflows/content-checks.yml`: advisory Traditional Chinese check
+  and self-hosted runner validation for this repository.
 - `.github/actions/game-standard/`: the shared check that keeps a title's
   `game-standard.toml` in step with the Cubeage Game Standard: the module MUST
   rules it answers, its declared first-download and cold-start budgets, and its
