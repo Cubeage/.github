@@ -1,7 +1,8 @@
 # Agent Instructions - Cubeage GitHub Infrastructure
 
-This repository follows the central Sylphx doctrine:
-<https://github.com/SylphxAI/doctrine>.
+Use the AnyAgents Workspace Instructions, Workspace skills, and
+`org:standards/registry` for group policy. For CI and dependency policy,
+see `org:standards/reasonable-security-perimeter-vs-allowlist-traps`.
 
 Before changing behavior, read:
 

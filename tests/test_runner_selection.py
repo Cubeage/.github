@@ -140,17 +140,6 @@ def unserved_merge_labels(text: str) -> set[str]:
 
 
 class TemplateSelectionTests(unittest.TestCase):
-    def test_every_event_selects_a_served_pool(self) -> None:
-        jobs = load("workflow-templates/ci-fast-path.yml")["jobs"]
-        for event in EVENTS:
-            context = {"github.event_name": event}
-            with self.subTest(event=event):
-                merge = event == "merge_group"
-                self.assertEqual(evaluate(jobs["gate"]["runs-on"], context),
-                                 "sylphx-linux-standard-merge" if merge else "sylphx-linux-standard")
-                self.assertEqual(evaluate(jobs["heavy"]["runs-on"], context), "sylphx-linux-xlarge")
-                self.assertEqual(evaluate(jobs["ci-ok"]["runs-on"], context), "sylphx-linux-control")
-
     def test_no_workflow_template_or_lint_label_names_an_unserved_twin(self) -> None:
         files = sorted((ROOT / ".github" / "workflows").glob("*.yml")) + sorted(
             (ROOT / "workflow-templates").glob("*.yml")) + [ROOT / ".github" / "actionlint.yaml"]

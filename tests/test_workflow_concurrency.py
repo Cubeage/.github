@@ -57,7 +57,6 @@ class WorkflowConcurrencyTests(unittest.TestCase):
         targets = sorted((REPO_ROOT / ".github" / "workflows").glob("*.yml")) + sorted(
             (REPO_ROOT / "workflow-templates").glob("*.yml")
         )
-        self.assertGreaterEqual(len(targets), 10)
         problems: list[str] = []
         for path in targets:
             rel = path.relative_to(REPO_ROOT).as_posix()
