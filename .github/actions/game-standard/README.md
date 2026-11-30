@@ -44,7 +44,12 @@ Statuses: `adopted`, `planned <https URL>`, and `n/a <reason>` for rules that
 do not apply to the title. Release mode blocks a `planned` MUST.
 
 In addition to the fields shown above, 1.6+ manifests declare the v1 layer
-profile and gate applicability.
+profile and gate applicability. Simulation titles use `modules = ["sim"]` and
+`layers = ["layer0-app", "layer1-game", "layer2-sim"]`. For gate applicability
+and opt-out requirements, see `org:standards/game-standard` §§31–32. The
+action checks module-triggered gates; title checks verify that declarations
+match shipped capabilities, including server-backed competition or settlement.
+
 Use `[opt_outs."<gate>"]` with a non-empty `reason` for an `opt_out` gate. A
 required gate in the title's profile cannot be opted out.
 

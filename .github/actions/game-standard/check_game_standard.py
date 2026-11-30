@@ -393,7 +393,12 @@ ROOT_GATES = (
 RUNTIME_GATES = ("web.cold_start", "web.mobile_matrix", "ui.typography_a11y", "native.lifecycle", "render.budgets")
 FEEL_GATES = ("motion_timing", "impact_camera", "layered_feedback", "tactile_ui", "action_buffer", "spatial_audio")
 NETCODE_GATES = ("authority_replay", "reconnect", "prediction_lag", "fair_play")
-RECIPE_MODULES = {"layer2-tabletop": "card-board", "layer2-tactical-fps": "tactical-fps", "layer2-casual": "casual"}
+RECIPE_MODULES = {
+    "layer2-tabletop": "card-board",
+    "layer2-tactical-fps": "tactical-fps",
+    "layer2-casual": "casual",
+    "layer2-sim": "sim",
+}
 
 
 def check_profile(data: dict, declared: list[str], where: str) -> list[Finding]:

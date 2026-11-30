@@ -52,6 +52,7 @@ def manifest(
     web_url: str | None = None,
     rules_section: bool = True,
     profile: bool | None = None,
+    opt_outs: dict[str, str] | None = None,
     **lines: str,
 ) -> str:
     """A manifest that passes on its own; keyword arguments replace its lines.
@@ -111,17 +112,29 @@ def manifest(
     if profile:
         recipes = {
             "card-board": "layer2-tabletop", "casual": "layer2-casual", "tactical-fps": "layer2-tactical-fps",
+            "sim": "layer2-sim",
         }
         layers = ["layer0-app", "layer1-game", *(recipes[m] for m in modules if m in recipes)]
         body[0:0] = [
             "schema_version = 1", 'product = "ab12"', 'owner_rd = "rd"', 'owner_ops = "ops"',
             f"layers = {json.dumps(layers)}",
         ]
+        opted_out = opt_outs or {}
         for group, keys in (
             ("gates", check_game_standard.ROOT_GATES), ("gates.runtime", check_game_standard.RUNTIME_GATES),
             ("gates.game_feel", check_game_standard.FEEL_GATES), ("gates.netcode", check_game_standard.NETCODE_GATES),
         ):
-            body += [f"[{group}]", *(f'{json.dumps(key)} = "required"' for key in keys), ""]
+            prefix = group.removeprefix("gates.") + "." if group != "gates" else ""
+            body.append(f"[{group}]")
+            for key in keys:
+                state = "opt_out" if prefix + key in opted_out else "required"
+                body.append(f'{json.dumps(key)} = "{state}"')
+            body.append("")
+        for gate, reason in opted_out.items():
+            body += [
+                f"[opt_outs.{json.dumps(gate)}]", f"reason = {json.dumps(reason)}",
+                f'reviewed_at = "{TODAY}"', 'expires_at = "2026-10-27"', "",
+            ]
     return "\n".join(body) + "\n"
 
 
@@ -214,6 +227,59 @@ class GameStandardTests(unittest.TestCase):
         self.assertFails(repo(fps.replace('"layer2-tactical-fps"', '"layer2-casual"')), says="layers must start")
         self.assertFails(repo(manifest(modules=("tactical-fps",), drop=("GS-MOD-FPS-1",))),
                          says="GS-MOD-FPS-1 has no status")
+
+    def test_offline_sim_can_opt_out_of_optional_and_inapplicable_gates(self) -> None:
+        offline = manifest(
+            modules=("sim",),
+            simulated_gambling="simulated_gambling = false",
+            opt_outs={
+                "game_feel.impact_camera": "No combat or camera impacts",
+                "game_feel.action_buffer": "No timing-sensitive actions",
+                "game_feel.spatial_audio": "No directional audio cues",
+                "runtime.native.lifecycle": "Web-only build",
+                **{
+                    f"netcode.{gate}": "Offline single-player with no server settlement"
+                    for gate in ("authority_replay", "reconnect", "fair_play", "prediction_lag")
+                },
+            },
+        )
+        out = self.assertPasses(repo(offline), ("--mode", "release"))
+        self.assertNotIn("::warning", out)
+        self.assertFails(
+            repo(offline.replace('reason = "Offline single-player with no server settlement"', 'reason = ""', 1)),
+            says="netcode.authority_replay needs a non-empty opt-out reason",
+        )
+
+    def test_online_sim_requires_conditional_netcode_gates(self) -> None:
+        modules = ("sim", "multiplayer")
+        self.assertPasses(repo(manifest(modules=modules, opt_outs={
+            "netcode.prediction_lag": "Turn-based game with no movement prediction",
+        })))
+        for gate in ("authority_replay", "reconnect", "fair_play"):
+            with self.subTest(gate=gate):
+                key = f"netcode.{gate}"
+                self.assertFails(
+                    repo(manifest(modules=modules, opt_outs={key: "Not implemented"})),
+                    says=f"{key} is required by the profile and cannot be opted out",
+                )
+
+    def test_sim_cannot_opt_out_of_required_game_feel(self) -> None:
+        for gate in ("motion_timing", "layered_feedback", "tactile_ui"):
+            with self.subTest(gate=gate):
+                key = f"game_feel.{gate}"
+                self.assertFails(
+                    repo(manifest(modules=("sim",), opt_outs={key: "Not implemented"})),
+                    says=f"{key} is required by the profile and cannot be opted out",
+                )
+
+    def test_sim_requires_matching_recipe_and_module(self) -> None:
+        hybrid = manifest(modules=("casual", "sim"))
+        self.assertPasses(repo(hybrid))
+        for inconsistent in (
+            hybrid.replace(', "layer2-sim"', ""),
+            hybrid.replace('modules = ["casual", "sim"]', 'modules = ["casual"]'),
+        ):
+            self.assertFails(repo(inconsistent), says="layers must start")
 
     def test_opt_out_requires_a_reason_only_for_an_applicable_gate(self) -> None:
         base = manifest().replace('"action_buffer" = "required"', '"action_buffer" = "opt_out"')
