@@ -11,14 +11,13 @@ Mode `pr` checks:
 
   * `game-standard.toml` exists and parses as TOML;
   * `standard` is a known version (older versions warn), `title` is a well-formed title ID,
-    version 1.6 and newer declare a v1 layer profile and bounded opt-outs;
+    version 1.6 and newer declare a v1 layer profile with reasons for applicable opt-outs;
     `audience` is general or kids, `modules` are known module names (`core` is
     implicit and must not be listed), `age_rating` is a string,
     `simulated_gambling` is a boolean, `locales` is a non-empty list;
   * every MUST rule of the core and of the declared modules has a status in
     `[rules]`, and no status names a rule that is not in the rule list;
   * each status parses: `adopted`; `planned <https URL>`; `n/a <reason>`;
-    `waived <reason> | <YYYY-MM-DD>` (reason given, date not in the past);
   * a kids title declares the kids module, and the kids module is not combined
     with simulated gambling;
   * `[budgets]` declares a first download size per platform and a cold start,
@@ -91,10 +90,9 @@ SKIP_DIRS = {".git", "target", "node_modules", "vendor", "dist"}
 TITLE_ID = re.compile(r"^[a-z][a-z0-9]{1,23}$")
 HTTPS_URL = re.compile(r"^https://\S+$")
 WEB_URL = re.compile(r"^https://www\.cubeage\.com/\S+$")
-WAIVER_DATE = re.compile(r"^(\d{4})-(\d{2})-(\d{2})$")
 
-KINDS = ("adopted", "planned", "n/a", "waived")
-STATUS_HELP = "adopted | planned <https URL> | n/a <reason> | waived <reason> | YYYY-MM-DD"
+KINDS = ("adopted", "planned", "n/a")
+STATUS_HELP = "adopted | planned <https URL> | n/a <reason>"
 AUDIENCES = ("general", "kids")
 IMPLICIT_MODULE = "core"
 PLATFORMS = ("android", "ios", "web")
@@ -135,7 +133,7 @@ def must_ids(rules: dict, modules: list[str]) -> list[str]:
     return sorted({rule["id"] for rule in rules["rules"] if rule["level"] == "MUST" and rule["module"] in wanted})
 
 
-def parse_status(rule_id: str, value: object, today: date) -> list[str]:
+def parse_status(rule_id: str, value: object) -> list[str]:
     """Errors in one `[rules]` status; [] when it parses."""
     if not isinstance(value, str) or not value.strip():
         return [f"{rule_id}: a status is {STATUS_HELP}"]
@@ -149,28 +147,7 @@ def parse_status(rule_id: str, value: object, today: date) -> list[str]:
         if not HTTPS_URL.match(rest.strip()):
             return [f"{rule_id}: planned needs the issue to do it, as an https:// link"]
         return []
-    if kind == "n/a":
-        return [] if rest.strip() else [f"{rule_id}: n/a needs a reason"]
-    left, separator, right = value.strip().partition("|")
-    if not separator:
-        return [f"{rule_id}: waived needs `waived <reason> | YYYY-MM-DD`"]
-    errors: list[str] = []
-    reason = left.strip()[len(kind) :].strip()
-    when = right.strip()
-    if not reason:
-        errors.append(f"{rule_id}: waived needs a reason")
-    match = WAIVER_DATE.match(when)
-    if not match:
-        errors.append(f"{rule_id}: the waiver date must be YYYY-MM-DD (found {when!r})")
-        return errors
-    try:
-        until = date(int(match.group(1)), int(match.group(2)), int(match.group(3)))
-    except ValueError:
-        errors.append(f"{rule_id}: {when} is not a real date")
-    else:
-        if until < today:
-            errors.append(f"{rule_id}: the waiver expired on {when}, before {today.isoformat()}")
-    return errors
+    return [] if rest.strip() else [f"{rule_id}: n/a needs a reason"]
 
 
 def status_kind(value: object) -> str:
@@ -419,23 +396,7 @@ NETCODE_GATES = ("authority_replay", "reconnect", "prediction_lag", "fair_play")
 RECIPE_MODULES = {"layer2-tabletop": "card-board", "layer2-tactical-fps": "tactical-fps", "layer2-casual": "casual"}
 
 
-def valid_opt_out(entry: object, today: date) -> bool:
-    if not isinstance(entry, dict) or set(entry) != {"reason", "reviewed_at", "expires_at"}:
-        return False
-    reason = entry["reason"]
-    dates = (entry["reviewed_at"], entry["expires_at"])
-    if not isinstance(reason, str) or not reason.strip() or not all(
-        isinstance(value, str) and WAIVER_DATE.fullmatch(value) for value in dates
-    ):
-        return False
-    try:
-        reviewed, expires = (date.fromisoformat(value) for value in dates)
-    except ValueError:
-        return False
-    return reviewed <= today < expires and (expires - reviewed).days <= 90
-
-
-def check_profile(data: dict, declared: list[str], where: str, today: date) -> list[Finding]:
+def check_profile(data: dict, declared: list[str], where: str) -> list[Finding]:
     """Check manifest shape and applicability, not runtime evidence."""
     findings: list[Finding] = []
 
@@ -496,8 +457,10 @@ def check_profile(data: dict, declared: list[str], where: str, today: date) -> l
         for gate in sorted(opt_outs.keys() - opt_out_keys):
             error(f"{gate} has an opt-out record without an opt_out gate")
         for gate in sorted(opt_out_keys):
-            if not valid_opt_out(opt_outs.get(gate), today):
-                error(f"{gate} needs a reason and valid dates: reviewed_at <= today < expires_at, at most 90 days")
+            entry = opt_outs.get(gate)
+            reason = entry.get("reason") if isinstance(entry, dict) else None
+            if not isinstance(reason, str) or not reason.strip():
+                error(f"{gate} needs a non-empty opt-out reason")
 
     return findings
 
@@ -507,7 +470,6 @@ def check_manifest(
     rules: dict,
     where: str,
     mode: str,
-    today: date,
 ) -> tuple[list[Finding], dict[str, int]]:
     """Every manifest-level check, without the files the manifest points at."""
     findings: list[Finding] = []
@@ -554,7 +516,7 @@ def check_manifest(
                 declared.append(module)
 
     if "1.6" in known and standard in known[:known.index("1.6") + 1]:
-        findings.extend(check_profile(data, declared, where, today))
+        findings.extend(check_profile(data, declared, where))
     elif {"schema_version", "layers", "gates", "opt_outs"}.intersection(data) or "tactical-fps" in declared:
         findings.append(Finding(where, "layer profiles require standard 1.6 or newer"))
 
@@ -589,15 +551,16 @@ def check_manifest(
         if rule is None:
             findings.append(Finding(where, f"{rule_id} is not a rule in the standard's rule list"))
             continue
-        errors = parse_status(rule_id, value, today)
+        errors = parse_status(rule_id, value)
         if errors:
             counts["invalid"] += 1
             findings.extend(Finding(where, error) for error in errors)
             continue
-        counts[str(value).strip().partition(" ")[0].lower()] += 1
-        if rule["level"] == "MUST" and mode == "release" and str(value).strip().lower().startswith("planned"):
+        kind = status_kind(value)
+        counts[kind] += 1
+        if rule["level"] == "MUST" and mode == "release" and kind == "planned":
             findings.append(
-                Finding(where, f"{rule_id} is only planned; a release needs every MUST adopted or waived"),
+                Finding(where, f"{rule_id} is only planned; a release needs every MUST adopted or explicitly not applicable"),
             )
 
     adopted = adopted_ids(statuses)
@@ -779,7 +742,7 @@ def check(
     except (OSError, UnicodeDecodeError) as err:
         return [Finding(manifest, f"cannot be read: {err}")], counts
 
-    findings, counts = check_manifest(data, rules, manifest, mode, today)
+    findings, counts = check_manifest(data, rules, manifest, mode)
     keel_files = [
         keel
         for keel in sorted(root.glob("**/keel.toml"))

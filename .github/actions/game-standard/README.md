@@ -8,7 +8,7 @@ but the repository it is pointed at.
 ## What a title declares
 
 ```toml
-standard = "1.5"             # the current version (rules.json `standard`); earlier 1.x versions warn
+standard = "1.6"             # the current version (rules.json `standard`); earlier 1.x versions warn
 title = "ab12"               # ^[a-z][a-z0-9]{1,23}$
 audience = "general"         # general | kids
 modules = ["card-board"]     # genre modules; core is implicit and not listed
@@ -38,11 +38,15 @@ calendar = "liveops/calendar.toml"   # required once GS-LIVE-1 or GS-HAB-9 is ad
 "GS-BOT-1" = "adopted"
 "GS-SUB-4" = "planned https://github.com/<owner>/<repo>/issues/123"
 "GS-TRD-2" = "n/a no player trading"
-"GS-START-1" = "waived revived legacy build, no client release | 2027-03-31"
 ```
 
-Statuses: `adopted`; `planned <https URL>`; `n/a <reason>`; `waived <reason> |
-<YYYY-MM-DD>`, the date not in the past.
+Statuses: `adopted`, `planned <https URL>`, and `n/a <reason>` for rules that
+do not apply to the title. Release mode blocks a `planned` MUST.
+
+In addition to the fields shown above, 1.6+ manifests declare the v1 layer
+profile and gate applicability.
+Use `[opt_outs."<gate>"]` with a non-empty `reason` for an `opt_out` gate. A
+required gate in the title's profile cannot be opted out.
 
 ## The habit fields
 
@@ -123,14 +127,14 @@ summary, and any error exits 1.
 ## Use it
 
 Copy [`workflow-templates/game-standard.yml`](../../../workflow-templates/game-standard.yml)
-into the title repository as `.github/workflows/game-standard.yml` and pin the
-`uses:` line to a commit of this repository. A private repository runs it on
-`runs-on: sylphx-linux-standard`; a public one may use `ubuntu-latest`.
+into the title repository as `.github/workflows/game-standard.yml`. A private
+repository runs it on `sylphx-linux-standard`; a public one may use
+`ubuntu-latest`.
 
 A release workflow passes the built artifact instead:
 
 ```yaml
-      - uses: Cubeage/.github/.github/actions/game-standard@<commit>
+      - uses: Cubeage/.github/.github/actions/game-standard@main
         with:
           mode: release
           artifact: build/app-release.apk

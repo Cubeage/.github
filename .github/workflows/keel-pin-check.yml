@@ -26,7 +26,7 @@ jobs:
           persist-credentials: false
           # The first parent of the checked-out PR or merge-group commit is its base.
           fetch-depth: 2
-      - uses: SylphxAI/.github/.github/actions/keel-pin-check@3778944553b3f1d2a017832d343c2f844a226725 # main
+      - uses: SylphxAI/.github/.github/actions/keel-pin-check@main
         with:
           reader-app-id: ${{ secrets.CUBEAGE_CI_READER_APP_ID }}
           reader-app-key: ${{ secrets.CUBEAGE_CI_READER_APP_KEY }}
