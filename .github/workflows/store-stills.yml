@@ -10,7 +10,7 @@ name: store-stills
 #
 #   stills:
 #     if: github.event_name == 'pull_request'
-#     uses: Cubeage/.github/.github/workflows/store-stills.yml@<sha>
+#     uses: Cubeage/.github/.github/workflows/store-stills.yml@main
 #     with: { title: voidbite, bin: voidbite-web, features: shots }
 #     secrets: inherit
 #
@@ -111,7 +111,7 @@ jobs:
           mkdir -p .cargo
           printf '[net]\ngit-fetch-with-cli = true\n' > .cargo/config.toml
 
-      - uses: dtolnay/rust-toolchain@stable
+      - uses: dtolnay/rust-toolchain@39008827e6b4319a349e9a42dfc90579dd25f1ca # stable
 
       - name: Vulkan on the CPU (lavapipe)
         if: inputs.gpu
@@ -236,7 +236,7 @@ jobs:
               sys.exit("store stills failed:\n" + "\n".join(failures))
           PY
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         if: always()
         with:
           name: store-stills-${{ inputs.title }}
