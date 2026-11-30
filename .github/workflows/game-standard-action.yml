@@ -1,8 +1,6 @@
 name: game-standard-action
 
-# The game-standard action's own tests. This repository is public, so GitHub's
-# free standard hosted runners are allowed here (content-checks.yml runs the
-# same way); a title repository runs the action on sylphx-linux-standard.
+# Test the game-standard action on a free hosted runner in this public repository.
 on:
   workflow_call:
 

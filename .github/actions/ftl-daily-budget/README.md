@@ -46,7 +46,7 @@ condition as that step:
 ```yaml
       - name: Test Lab daily budget
         if: ${{ github.event_name == 'push' }}
-        uses: Cubeage/.github/.github/actions/ftl-daily-budget@<commit>
+        uses: Cubeage/.github/.github/actions/ftl-daily-budget@main
         with:
           project: ${{ vars.FIREBASE_TEST_LAB_PROJECT_ID || 'lavapot-1292' }}
           kind: physical          # physical | virtual

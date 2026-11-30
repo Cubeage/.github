@@ -22,7 +22,7 @@ The `visibility` input defaults to the triggering repository's visibility
 (`github.event.repository.private`); a missing or unknown value is treated as
 private.
 
-Use it as a job in the repository's `content-checks.yml` (it feeds `ci-ok`):
+Run it after checkout in a job that feeds the required CI verdict:
 
 ```yaml
   self-hosted-runners:
@@ -30,7 +30,7 @@ Use it as a job in the repository's `content-checks.yml` (it feeds `ci-ok`):
     timeout-minutes: 5
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
-      - uses: Cubeage/.github/.github/actions/self-hosted-runners@<commit>
+      - uses: Cubeage/.github/.github/actions/self-hosted-runners@main
 ```
 
 Test: `python3 .github/actions/self-hosted-runners/test/test_check_runners.py`.

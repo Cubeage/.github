@@ -19,7 +19,7 @@
 #           id: distribution-entry
 #           run: echo "name=android-build-attempt-${GITHUB_RUN_ATTEMPT}" >> "$GITHUB_OUTPUT"
 #         - name: Store the APK directory
-#           uses: SylphxAI/.github/.github/actions/run-store@4dcc910606d7624150d2004f2dd970eb570de30e
+#           uses: SylphxAI/.github/.github/actions/run-store@main
 #           with:
 #             mode: put
 #             name: ${{ steps.distribution-entry.outputs.name }}
@@ -71,10 +71,11 @@ jobs:
     permissions:
       contents: read
       id-token: write
+    timeout-minutes: 15
     runs-on: ${{ github.event.repository.private && 'sylphx-linux-standard' || 'ubuntu-latest' }}
     steps:
       - name: Download build artifact
-        uses: SylphxAI/.github/.github/actions/run-store@4dcc910606d7624150d2004f2dd970eb570de30e # main
+        uses: SylphxAI/.github/.github/actions/run-store@main
         with:
           mode: get
           name: ${{ inputs.artifact-name }}
@@ -83,25 +84,47 @@ jobs:
 
       - name: Find APK
         id: find-apk
+        shell: bash
         run: |
-          APK=$(find ./build-output -name "*.apk" -type f | head -1)
+          set -euo pipefail
+          APK=$(find ./build-output -name '*.apk' -type f -print -quit)
           if [ -z "$APK" ]; then
             echo "::error::No APK found in artifact"
             exit 1
           fi
-          echo "apk-path=$APK" >> $GITHUB_OUTPUT
+          echo "apk-path=$APK" >> "$GITHUB_OUTPUT"
           echo "Found APK: $APK"
 
-      - name: Authenticate to Google Cloud
-        uses: google-github-actions/auth@v2
-        with:
-          credentials_json: ${{ secrets.FIREBASE_CREDENTIALS }}
+      - name: Install the verified Firebase CLI
+        shell: bash
+        run: |
+          set -euo pipefail
+          cli="$RUNNER_TEMP/firebase"
+          curl --fail --silent --show-error --location --retry 3 \
+            'https://github.com/firebase/firebase-tools/releases/download/v15.37.0/firebase-tools-linux' \
+            -o "$cli"
+          printf '%s  %s\n' f646ce0464f8d501441c88013bcb369c433630951d920afdc8b7023dcce40319 "$cli" | sha256sum -c -
+          chmod +x "$cli"
 
       - name: Upload to Firebase App Distribution
-        uses: google-github-actions/firebase-app-distribution@v2
-        with:
-          appId: ${{ inputs.app-id }}
-          serviceAccount: ${{ secrets.FIREBASE_CREDENTIALS }}
-          groups: ${{ inputs.groups }}
-          file: ${{ steps.find-apk.outputs.apk-path }}
-          releaseNotes: ${{ inputs.release-notes }}
+        shell: bash
+        env:
+          FIREBASE_CREDENTIALS: ${{ secrets.FIREBASE_CREDENTIALS }}
+          APP_ID: ${{ inputs.app-id }}
+          GROUPS_TO_NOTIFY: ${{ inputs.groups }}
+          APK_PATH: ${{ steps.find-apk.outputs.apk-path }}
+          RELEASE_NOTES: ${{ inputs.release-notes }}
+        run: |
+          set -euo pipefail
+          key_file=$(mktemp "$RUNNER_TEMP/firebase-key.XXXXXX")
+          trap 'rm -f -- "$key_file"' EXIT
+          printf '%s' "$FIREBASE_CREDENTIALS" > "$key_file"
+          unset FIREBASE_CREDENTIALS FIREBASE_TOKEN
+          export GOOGLE_APPLICATION_CREDENTIALS="$key_file"
+          # Firebase can return a short-lived signed download URL; never log it.
+          if ! "$RUNNER_TEMP/firebase" --non-interactive --json appdistribution:distribute "$APK_PATH" \
+            --app "$APP_ID" --groups "$GROUPS_TO_NOTIFY" --release-notes "$RELEASE_NOTES" >/dev/null 2>&1; then
+            echo "::error::Firebase App Distribution failed; check the app, credentials and tester groups"
+            exit 1
+          fi
+          echo "APK uploaded to Firebase App Distribution"

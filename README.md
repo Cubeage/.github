@@ -36,18 +36,22 @@ standalone trigger or manual workflow must remain available.
 
 - `.github/workflows/firebase-app-distribution.yml`: reusable workflow that
   uploads an Android APK to Firebase App Distribution. The caller stores its
-  APK directory with the pinned run-store action in the same workflow run,
+  APK directory with the shared `run-store@main` action in the same workflow run,
   grants `id-token: write`, and passes that entry as `artifact-name`. The
   workflow header includes a paired producer/caller example. Entries last seven
   days; a missing or unreadable entry fails before Firebase authentication.
-  This is a transient handoff, with no historical-build durability promise.
-- `workflow-templates/ci-fast-path.yml`: the starter for a repository's CI -
-  docs-only pull requests skip heavy jobs, superseded runs cancel, heavy jobs
-  wait for the cheap gate, `ci-ok` is the required check. It calls the
-  reusable `changes.yml`, `cache-toolchain` and `needs-pass` in
-  `SylphxAI/.github`; the recipe is its `docs/ci-template.md`.
-- `.github/workflows/content-checks.yml`: advisory Traditional Chinese check
-  and self-hosted runner validation for this repository.
+  The uploader verifies the official Firebase CLI checksum before passing
+  a temporary credential file to it. This is a transient handoff, with no
+  historical-build durability promise.
+- For new repositories, use the shared
+  [CI recipe](https://github.com/SylphxAI/.github/blob/main/docs/ci-template.md)
+  with real build and test commands. Current CI policy lives in AnyAgents
+  `org:standards/reasonable-security-perimeter-vs-allowlist-traps`.
+- `.github/workflows/ci.yml`: the required `ci-ok` verdict includes workflow and
+  runner validation, action tests, and shared secret scanning. Track `@main`
+  for remote actions and reusable workflows in enterprise `.github` repos
+  (including `SylphxAI/.github` and `Cubeage/.github`); other remote Actions and
+  reusable workflows require full 40-character commit SHAs.
 - `.github/actions/game-standard/`: the shared check that keeps a title's
   `game-standard.toml` in step with the Cubeage Game Standard: the module MUST
   rules it answers, its declared first-download and cold-start budgets, and its
@@ -77,13 +81,7 @@ standalone trigger or manual workflow must remain available.
   required check of the merge queue, which waits for every other check.
 - `sylphx-linux-control` is the reserved control pool: its Kueue queue never
   lends and never borrows, so a seconds-long gate never waits for quota behind
-  build jobs. Merge gates run there and nowhere else. An `always()` verdict
-  still runs after its run is cancelled, and that run keeps its concurrency
-  group until it does, so on a busy build pool a superseded run on a shared
-  label held the next one (SylphxAI/agents#4222, 2026-10-02). `ci-ok` is the
-  last job to finish on every run in a repository with several workflows, so it
-  is the gate that belongs on the control pool; the pool exists for exactly
-  this job shape.
+  build jobs. This public repository uses a free GitHub-hosted runner instead.
 
 ---
 

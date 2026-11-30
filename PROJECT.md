@@ -45,8 +45,7 @@ deployments, or production support.
 - Reusable workflow: `.github/workflows/store-stills.yml` (real in-game store stills from `keel shot`, HUD off, 1080x1920 and 1920x1080; reads the title's `stills.toml`; artifact `store-stills-<title>`).
 - Shared script: `scripts/pages-publish.sh`, the Cloudflare Pages upload that
   Cubeage title repositories fetch at a pinned commit.
-- Template metadata: `workflow-templates/ios-app-store.properties.json` (the
-  matching `ios-app-store.yml` template is missing from the repository).
+- Workflow template: `workflow-templates/ios-app-store.yml` and its metadata.
 - Shared action: `.github/actions/ftl-daily-budget/`, the guard that counts a
   project's Test Lab steps for the current day (America/Los_Angeles) from the
   Tool Results API and refuses a run that would pass the daily allowance for its
@@ -57,7 +56,8 @@ deployments, or production support.
 - Workflow template: `workflow-templates/game-standard.yml`, the caller
   example title repositories copy, with its
   `workflow-templates/game-standard.properties.json` metadata.
-- This repository's own content checks: `.github/workflows/content-checks.yml`;
+- This repository's required `ci-ok` verdict runs workflow and runner
+  validation, action tests, and the shared secret scanner.
   the game-standard action's own tests:
   `.github/workflows/game-standard-action.yml`; the ftl-daily-budget action's
   own tests: `.github/workflows/ftl-daily-budget-action.yml`.
