@@ -21,6 +21,9 @@ jobs:
   ftl-daily-budget-action:
     uses: ./.github/workflows/ftl-daily-budget-action.yml
 
+  stack-conformance:
+    uses: ./.github/workflows/stack-conformance.yml
+
   # Parse and lint every workflow with the pinned actionlint 1.7.12 and this
   # repository's .github/actionlint.yaml (runner labels).
   workflow-lint:
@@ -54,7 +57,7 @@ jobs:
   # hosted runner; sylphx-linux-control would queue forever.
   ci-ok:
     if: always() && !cancelled()
-    needs: [game-standard-action, ftl-daily-budget-action, workflow-lint]
+    needs: [game-standard-action, ftl-daily-budget-action, stack-conformance, workflow-lint]
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
@@ -62,4 +65,4 @@ jobs:
         with:
           needs: ${{ toJSON(needs) }}
           required: >-
-            game-standard-action,ftl-daily-budget-action,workflow-lint
+            game-standard-action,ftl-daily-budget-action,stack-conformance,workflow-lint
