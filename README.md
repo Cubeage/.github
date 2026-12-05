@@ -32,6 +32,24 @@ secrets explicitly. If the check already gates merges through `ci-ok`,
 keep the calling job in that gate's `needs`. Keep a thin local caller if the
 standalone trigger or manual workflow must remain available.
 
+## Stack conformance
+
+Use the shared workflow on pull requests and merge groups. It delegates to
+[SylphxAI stack conformance](https://github.com/SylphxAI/.github/blob/main/docs/stack-conformance.md),
+including the forward-only `no-new-rsa` rule. It compares with the event base
+and fails if the base is unavailable. It does not scan unchanged RSA as new debt.
+
+```yaml
+jobs:
+  stack-conformance:
+    uses: Cubeage/.github/.github/workflows/stack-conformance.yml@main
+```
+
+Add this job to the caller's existing required verdict. If the caller already
+runs the upstream action on both events and gates its result, keep that one
+check. Landing the shared workflow does not enroll other repositories, nor
+does this forward-only check attest to their existing cryptography.
+
 ## Other shared files
 
 - `.github/workflows/firebase-app-distribution.yml`: reusable workflow that
