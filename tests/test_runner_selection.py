@@ -1,12 +1,4 @@
-"""Runner selection: only labels the provider serves Cubeage, and store-stills rejects the rest.
-
-Provider contract (read 2026-11-27): SylphxAI/sylphx@5c7a1de
-kernel/hands/cells/fsn1/scale-sets.toml serves Cubeage the plain classes
-standard, large, xlarge, 2xlarge and control, and a merge twin only for standard
-(plus the internal poller/review listeners); SylphxAI/.github
-policy/merge-runner-labels.json records Cubeage as ["sylphx-linux-standard-merge"].
-needs-pass refuses a merge group that selects an unserved twin.
-"""
+"""Runner selection: no retired merge labels, and store-stills rejects unsupported inputs."""
 from __future__ import annotations
 
 import json
@@ -17,7 +9,6 @@ import unittest
 import yaml
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]
-SERVED_MERGE = {"sylphx-linux-standard-merge"}
 EVENTS = ("pull_request", "merge_group", "push", "workflow_dispatch", "schedule")
 TOKEN = re.compile(r"\s*(?:('(?:''|[^'])*')|(&&|\|\||==|!=|[!(),])|([A-Za-z_][\w.-]*))")
 
@@ -135,21 +126,21 @@ def load(rel: str) -> dict:
     return yaml.load((ROOT / rel).read_text(encoding="utf-8"), Loader=yaml.BaseLoader)
 
 
-def unserved_merge_labels(text: str) -> set[str]:
-    return set(re.findall(r"sylphx-linux-[\w-]+-merge", text)) - SERVED_MERGE
+def retired_merge_labels(text: str) -> set[str]:
+    return set(re.findall(r"sylphx-linux-[\w-]+-merge", text))
 
 
 class TemplateSelectionTests(unittest.TestCase):
-    def test_no_workflow_template_or_lint_label_names_an_unserved_twin(self) -> None:
+    def test_no_workflow_template_or_lint_label_names_a_retired_twin(self) -> None:
         files = sorted((ROOT / ".github" / "workflows").glob("*.yml")) + sorted(
             (ROOT / "workflow-templates").glob("*.yml")) + [ROOT / ".github" / "actionlint.yaml"]
-        found = {f.relative_to(ROOT).as_posix(): unserved_merge_labels(f.read_text(encoding="utf-8")) for f in files}
+        found = {f.relative_to(ROOT).as_posix(): retired_merge_labels(f.read_text(encoding="utf-8")) for f in files}
         self.assertEqual({k: v for k, v in found.items() if v}, {})
 
     def test_negative_retired_xlarge_twin_is_refused(self) -> None:
         old = "${{ github.event_name == 'merge_group' && 'sylphx-linux-xlarge-merge' || 'sylphx-linux-xlarge' }}"
         self.assertEqual(evaluate(old, {"github.event_name": "merge_group"}), "sylphx-linux-xlarge-merge")
-        self.assertEqual(unserved_merge_labels(old), {"sylphx-linux-xlarge-merge"})
+        self.assertEqual(retired_merge_labels(old), {"sylphx-linux-xlarge-merge"})
 
 
 class StoreStillsSelectionTests(unittest.TestCase):
