@@ -30,7 +30,7 @@ class KeelPinCheckTests(unittest.TestCase):
         self.assertNotIn("continue-on-error", job)
         self.assertEqual(
             job["runs-on"],
-            "${{ github.event_name == 'merge_group' && 'sylphx-linux-standard-merge' || 'sylphx-linux-standard' }}",
+            "sylphx-linux-standard",
         )
         checkout, check = job["steps"]
         self.assertRegex(checkout["uses"], r"^actions/checkout@[0-9a-f]{40}$")
