@@ -7,5 +7,4 @@ self-hosted-runner:
     - sylphx-linux-standard
     - sylphx-linux-control
     - sylphx-linux-xlarge
-    - sylphx-linux-standard-merge
     - sylphx-registry-publisher
