@@ -48,6 +48,7 @@ jobs:
           fi
           python3 -m unittest discover -s tests -p "test_*.py"
           python3 -m unittest discover -s .github/actions/self-hosted-runners/test -p "test_*.py"
+          python3 -m unittest discover -s .github/actions/cubeage-sdk-pin/test -p "test_*.py"
       - name: Reject workflows using paid runners
         uses: ./.github/actions/self-hosted-runners
 
