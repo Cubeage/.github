@@ -2,6 +2,10 @@
 
 Org-wide GitHub Actions configuration and shared reusable workflows.
 
+For generic Rust formatting, Clippy and tests, call
+`SylphxAI/.github/.github/workflows/rust-ci.yml@main` directly.
+Keep game-specific checks in the caller.
+
 ## macOS CI Runner
 
 iOS builds run on macOS runners provided by Sylphx Runners, not on
