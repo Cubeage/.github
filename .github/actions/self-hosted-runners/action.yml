@@ -10,7 +10,7 @@ inputs:
       "private" or "public". Defaults to the triggering repository's visibility;
       anything else is treated as private.
     required: false
-    default: ${{ github.event.repository.private == false && 'public' || 'private' }}
+    default: ${{ toJSON(github.event.repository.private) == 'false' && 'public' || 'private' }}
 runs:
   using: composite
   steps:
