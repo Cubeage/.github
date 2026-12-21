@@ -7,7 +7,7 @@ on:
   merge_group:
 
 concurrency:
-  group: ${{ github.event_name == 'pull_request' && format('{0}-pr-{1}', github.workflow, github.event.pull_request.number) || format('{0}-run-{1}', github.workflow, github.run_id) }}
+  group: ${{ github.event_name == 'pull_request' && format('{0}-pr-{1}', github.workflow, github.event.pull_request.number) || format('{0}-{1}-{2}', github.workflow, github.event_name, github.ref) }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 permissions:
@@ -29,6 +29,10 @@ jobs:
   workflow-lint:
     runs-on: ubuntu-latest
     timeout-minutes: 5
+    outputs:
+      sha: ${{ steps.producer.outputs.sha }}
+      complete: ${{ steps.producer.outputs.complete }}
+      passed: ${{ steps.producer.outputs.passed }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
       - uses: SylphxAI/.github/.github/actions/workflow-lint@main
@@ -51,6 +55,19 @@ jobs:
           python3 -m unittest discover -s .github/actions/cubeage-sdk-pin/test -p "test_*.py"
       - name: Reject workflows using paid runners
         uses: ./.github/actions/self-hosted-runners
+      - name: Emit one completed workflow contract suite receipt
+        id: producer
+        run: |
+          printf '%s\n' "sha=$GITHUB_SHA" complete=true passed=1 >> "$GITHUB_OUTPUT"
+
+  proof-test:
+    needs: workflow-lint
+    if: always()
+    permissions: {}
+    uses: ./.github/workflows/proof.yml
+    with:
+      required: '["workflow-lint"]'
+      results: ${{ toJSON(needs) }}
 
   # The required check. Skipped jobs pass; failed or cancelled ones fail. This
   # repository is public, so its runner groups do not serve it (public
@@ -58,7 +75,7 @@ jobs:
   # hosted runner; sylphx-linux-control would queue forever.
   ci-ok:
     if: always() && !cancelled()
-    needs: [game-standard-action, ftl-daily-budget-action, stack-conformance, workflow-lint]
+    needs: [game-standard-action, ftl-daily-budget-action, stack-conformance, workflow-lint, proof-test]
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
@@ -66,4 +83,4 @@ jobs:
         with:
           needs: ${{ toJSON(needs) }}
           required: >-
-            game-standard-action,ftl-daily-budget-action,stack-conformance,workflow-lint
+            game-standard-action,ftl-daily-budget-action,stack-conformance,workflow-lint,proof-test

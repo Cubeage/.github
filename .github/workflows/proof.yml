@@ -1,0 +1,66 @@
+name: Candidate proof
+
+on:
+  workflow_call:
+    inputs:
+      required:
+        description: Fixed JSON array of producer job IDs, independent of results
+        required: true
+        type: string
+      results:
+        description: JSON of direct needs (call with always())
+        required: true
+        type: string
+
+permissions: {}
+
+concurrency:
+  group: proof-${{ github.event_name == 'pull_request' && format('{0}-pr-{1}', github.workflow, github.event.pull_request.number) || format('{0}-{1}-{2}', github.workflow, github.event_name, github.ref) }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  verify:
+    runs-on: ${{ github.event.repository.visibility == 'public' && 'ubuntu-latest' || 'sylphx-linux-control' }}
+    timeout-minutes: 5
+    steps:
+      - name: Verify producer receipts
+        shell: python3 {0}
+        env:
+          REQUIRED: ${{ inputs.required }}
+          RESULTS: ${{ inputs.results }}
+        run: |
+          import json, os, re
+
+          def check(condition, reason):
+              if not condition:
+                  raise SystemExit(f"FAIL: {reason}")
+
+          def parse(name):
+              try:
+                  return json.loads(os.environ[name])
+              except (KeyError, ValueError):
+                  raise SystemExit(f"FAIL: {name} must be valid JSON")
+
+          required = parse("REQUIRED")
+          check(isinstance(required, list) and required and
+                all(isinstance(k, str) and k.strip() for k in required),
+                "required must be a non-empty list of non-empty job IDs")
+          check(len(set(required)) == len(required), "duplicate required job")
+          results = parse("RESULTS")
+          check(isinstance(results, dict), "results must be an object")
+          sha = os.getenv("GITHUB_SHA", "")
+          check(re.fullmatch(r"[0-9a-fA-F]{40}", sha), "invalid GITHUB_SHA")
+          for key in required:
+              job = results.get(key)
+              check(key in results, f"{key!r}: missing job")
+              check(isinstance(job, dict), f"{key!r}: invalid job")
+              result = job.get("result")
+              check(result == "success", f"{key!r}: expected success, got {result!r}")
+              outputs = job.get("outputs")
+              check(isinstance(outputs, dict), f"{key!r}: invalid outputs")
+              check(outputs.get("sha") == sha, f"{key!r}: missing or mismatched sha (expected {sha})")
+              check(outputs.get("complete") == "true", f"{key!r}: incomplete")
+              passed = outputs.get("passed")
+              check(isinstance(passed, str) and re.fullmatch(r"[0-9]+", passed) and passed.strip("0"),
+                    f"{key!r}: passed must be a positive ASCII decimal count")
+              print(f"PASS {key!r} sha={sha} complete=true passed={passed}")

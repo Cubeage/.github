@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Verify PR stale-SHA cancellation and non-PR run isolation across workflows and templates."""
+"""Verify PR stale-SHA cancellation and stable non-PR groups across workflows and templates."""
 from __future__ import annotations
 
 import pathlib
@@ -9,7 +9,7 @@ import yaml
 REPO_ROOT = pathlib.Path(__file__).resolve().parents[1]
 PR_GUARD = "github.event_name == 'pull_request'"
 PR_KEY_FRAGMENT = "format('{0}-pr-{1}', github.workflow, github.event.pull_request.number)"
-RUN_KEY_FRAGMENT = "format('{0}-run-{1}', github.workflow, github.run_id)"
+REF_KEY_FRAGMENT = "format('{0}-{1}-{2}', github.workflow, github.event_name, github.ref)"
 EXPECTED_CANCEL = "${{ github.event_name == 'pull_request' }}"
 
 
@@ -21,12 +21,12 @@ def validate_concurrency_block(concurrency: object, context: str) -> list[str]:
         errors.append(f"{context}: concurrency must contain exactly group and cancel-in-progress")
     group = concurrency.get("group")
     cancel = concurrency.get("cancel-in-progress")
-    if not isinstance(group, str) or PR_GUARD not in group or PR_KEY_FRAGMENT not in group or RUN_KEY_FRAGMENT not in group:
+    if not isinstance(group, str) or PR_GUARD not in group or PR_KEY_FRAGMENT not in group or REF_KEY_FRAGMENT not in group:
         errors.append(
-            f"{context}: group must isolate pull_request by PR number and non-PR runs by run_id (got {group!r})"
+            f"{context}: group must isolate pull_request by PR number and non-PR runs by event and ref (got {group!r})"
         )
-    if isinstance(group, str) and "github.ref" in group:
-        errors.append(f"{context}: group must not key non-PR runs on github.ref")
+    if isinstance(group, str) and "github.run_id" in group:
+        errors.append(f"{context}: group must not key non-PR runs on github.run_id")
     if cancel != EXPECTED_CANCEL:
         errors.append(
             f"{context}: cancel-in-progress must equal {EXPECTED_CANCEL!r} so non-PR runs never cancel (got {cancel!r})"
@@ -85,20 +85,20 @@ class WorkflowConcurrencyTests(unittest.TestCase):
         unconditional_cancel = (
             "on: [pull_request, push]\n"
             "concurrency:\n"
-            "  group: ${{ github.event_name == 'pull_request' && format('{0}-pr-{1}', github.workflow, github.event.pull_request.number) || format('{0}-run-{1}', github.workflow, github.run_id) }}\n"
+            "  group: ${{ github.event_name == 'pull_request' && format('{0}-pr-{1}', github.workflow, github.event.pull_request.number) || format('{0}-{1}-{2}', github.workflow, github.event_name, github.ref) }}\n"
             "  cancel-in-progress: true\n"
             "jobs:\n  check:\n    runs-on: ubuntu-latest\n    steps:\n      - run: true\n"
         )
         self.assertTrue(validate_workflow_yaml(unconditional_cancel, "unconditional.yml"))
 
-        ref_collision = (
+        unstable_group = (
             "on: [pull_request, push]\n"
             "concurrency:\n"
-            "  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}\n"
+            "  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.run_id }}\n"
             "  cancel-in-progress: ${{ github.event_name == 'pull_request' }}\n"
             "jobs:\n  check:\n    runs-on: ubuntu-latest\n    steps:\n      - run: true\n"
         )
-        self.assertTrue(validate_workflow_yaml(ref_collision, "ref.yml"))
+        self.assertTrue(validate_workflow_yaml(unstable_group, "ref.yml"))
 
 
 if __name__ == "__main__":
