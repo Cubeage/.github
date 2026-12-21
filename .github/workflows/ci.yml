@@ -43,6 +43,7 @@ jobs:
             -config-file
             .github/actionlint.yaml
       - name: Workflow contract tests
+        id: contracts
         run: |
           set -euo pipefail
           if ! python3 -c 'import yaml' >/dev/null 2>&1; then
@@ -52,26 +53,37 @@ jobs:
               --target "$deps" pyyaml==6.0.4
             export PYTHONPATH="$deps${PYTHONPATH:+:$PYTHONPATH}"
           fi
-          python3 -m unittest discover -s tests -p "test_*.py"
-          python3 -m unittest discover -s .github/actions/self-hosted-runners/test -p "test_*.py"
-          python3 -m unittest discover -s .github/actions/cubeage-sdk-pin/test -p "test_*.py"
+          python3 scripts/run_unittest.py --github-output tests
+      - name: Runner policy tests
+        id: runners
+        run: python3 scripts/run_unittest.py --github-output .github/actions/self-hosted-runners/test
+      - name: SDK pin tests
+        id: sdk
+        run: python3 scripts/run_unittest.py --github-output .github/actions/cubeage-sdk-pin/test
       - name: Reject workflows using paid runners
         uses: ./.github/actions/self-hosted-runners
-      - name: Emit one completed workflow contract suite receipt
+      - name: Sum passing tests from all three suites
         id: producer
+        env:
+          CONTRACTS: ${{ steps.contracts.outputs.passed }}
+          RUNNERS: ${{ steps.runners.outputs.passed }}
+          SDK: ${{ steps.sdk.outputs.passed }}
         run: |
-          printf '%s\n' "sha=$GITHUB_SHA" complete=true passed=1 >> "$GITHUB_OUTPUT"
+          for count in "$CONTRACTS" "$RUNNERS" "$SDK"; do
+            [[ "$count" =~ ^[1-9][0-9]*$ ]] || exit 1
+          done
+          printf '%s\n' "sha=$GITHUB_SHA" complete=true "passed=$((CONTRACTS + RUNNERS + SDK))" >> "$GITHUB_OUTPUT"
 
   proof-test:
-    needs: workflow-lint
+    needs: [workflow-lint, game-standard-action, ftl-daily-budget-action]
     if: always()
     permissions: {}
     uses: ./.github/workflows/proof.yml
     with:
-      required: '["workflow-lint"]'
+      required: '["workflow-lint","game-standard-action","ftl-daily-budget-action"]'
       results: ${{ toJSON(needs) }}
 
-  # The required check. Skipped jobs pass; failed or cancelled ones fail. This
+  # Every listed job must succeed, including the non-test stack check. This
   # repository is public, so its runner groups do not serve it (public
   # repositories are not allowed on them) and every job here uses GitHub's free
   # hosted runner; sylphx-linux-control would queue forever.

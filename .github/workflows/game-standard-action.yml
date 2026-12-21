@@ -3,6 +3,13 @@ name: game-standard-action
 # Test the game-standard action on a free hosted runner in this public repository.
 on:
   workflow_call:
+    outputs:
+      sha:
+        value: ${{ jobs.test.outputs.sha }}
+      complete:
+        value: ${{ jobs.test.outputs.complete }}
+      passed:
+        value: ${{ jobs.test.outputs.passed }}
 
 concurrency:
   group: game-standard-action-${{ github.event_name == 'pull_request' && format('{0}-pr-{1}', github.workflow, github.event.pull_request.number) || format('{0}-{1}-{2}', github.workflow, github.event_name, github.ref) }}
@@ -15,10 +22,15 @@ jobs:
   test:
     runs-on: ubuntu-latest
     timeout-minutes: 5
+    outputs:
+      sha: ${{ steps.unit.outputs.sha }}
+      complete: ${{ steps.unit.outputs.complete }}
+      passed: ${{ steps.unit.outputs.passed }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
       - name: Unit tests
-        run: python3 -m unittest discover -s .github/actions/game-standard/test
+        id: unit
+        run: python3 scripts/run_unittest.py --github-output .github/actions/game-standard/test
       - name: The action runs, and fails closed in a repository with no manifest
         id: no-manifest
         continue-on-error: true
