@@ -63,7 +63,7 @@ jobs:
   build:
     name: iOS Build (${{ inputs.scheme }})
     concurrency:
-      group: ios-sign-and-build-${{ inputs.scheme }}-${{ inputs.export-method }}-${{ github.event_name == 'pull_request' && format('{0}-pr-{1}', github.workflow, github.event.pull_request.number) || format('{0}-run-{1}', github.workflow, github.run_id) }}
+      group: ios-sign-and-build-${{ inputs.scheme }}-${{ inputs.export-method }}-${{ github.event_name == 'pull_request' && format('{0}-pr-{1}', github.workflow, github.event.pull_request.number) || format('{0}-{1}-{2}', github.workflow, github.event_name, github.ref) }}
       cancel-in-progress: ${{ github.event_name == 'pull_request' }}
     runs-on: [self-hosted, sylphx, macos, standard]
     outputs:

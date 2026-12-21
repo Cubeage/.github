@@ -79,7 +79,7 @@ jobs:
   stills:
     name: store-stills-${{ inputs.title }}
     concurrency:
-      group: store-stills-${{ inputs.title }}-${{ github.event_name == 'pull_request' && format('{0}-pr-{1}', github.workflow, github.event.pull_request.number) || format('{0}-run-{1}', github.workflow, github.run_id) }}
+      group: store-stills-${{ inputs.title }}-${{ github.event_name == 'pull_request' && format('{0}-pr-{1}', github.workflow, github.event.pull_request.number) || format('{0}-{1}-{2}', github.workflow, github.event_name, github.ref) }}
       cancel-in-progress: ${{ github.event_name == 'pull_request' }}
     # Only the standard own runner is accepted, as a literal the self-hosted-runners guard can
     # see. Any other runs-on input reaches fromJSON on text that is never JSON (it starts with
