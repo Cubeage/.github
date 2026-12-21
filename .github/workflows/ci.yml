@@ -42,7 +42,10 @@ jobs:
           args: |
             -config-file
             .github/actionlint.yaml
+      - name: Reject workflows using paid runners
+        uses: ./.github/actions/self-hosted-runners
       - name: Workflow contract tests
+        id: producer
         run: |
           set -euo pipefail
           if ! python3 -c 'import yaml' >/dev/null 2>&1; then
@@ -52,15 +55,7 @@ jobs:
               --target "$deps" pyyaml==6.0.4
             export PYTHONPATH="$deps${PYTHONPATH:+:$PYTHONPATH}"
           fi
-          python3 -m unittest discover -s tests -p "test_*.py"
-          python3 -m unittest discover -s .github/actions/self-hosted-runners/test -p "test_*.py"
-          python3 -m unittest discover -s .github/actions/cubeage-sdk-pin/test -p "test_*.py"
-      - name: Reject workflows using paid runners
-        uses: ./.github/actions/self-hosted-runners
-      - name: Emit one completed workflow contract suite receipt
-        id: producer
-        run: |
-          printf '%s\n' "sha=$GITHUB_SHA" complete=true passed=1 >> "$GITHUB_OUTPUT"
+          python3 scripts/workflow_contract_tests.py
 
   proof-test:
     needs: workflow-lint
