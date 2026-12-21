@@ -58,7 +58,7 @@ jobs:
       - name: Emit one completed workflow contract suite receipt
         id: producer
         run: |
-printf %sn "sha=$GITHUB_SHA" complete=true passed=1 >> "$GITHUB_OUTPUT"
+          printf '%s\n' "sha=$GITHUB_SHA" complete=true passed=1 >> "$GITHUB_OUTPUT"
 
   proof-test:
     needs: workflow-lint
