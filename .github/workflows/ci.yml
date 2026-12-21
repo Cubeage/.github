@@ -3,6 +3,8 @@ name: CI
 # One gate for this repository: every check runs under this workflow and the
 # `ci-ok` aggregate is the required status check (ruleset sylphx-merge-queue).
 on:
+  push:
+    branches: [main]
   pull_request:
   merge_group:
 

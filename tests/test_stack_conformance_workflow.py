@@ -5,7 +5,7 @@ import unittest
 import yaml
 
 ROOT = Path(__file__).resolve().parents[1]
-BASE = '${{ github.event.pull_request.base.sha || github.event.merge_group.base_sha }}'
+BASE = "${{ github.event.pull_request.base.sha || github.event.merge_group.base_sha || (github.event_name == 'push' && github.event.before) }}"
 
 
 def load(name):
@@ -13,10 +13,11 @@ def load(name):
 
 
 class StackConformanceWorkflowTest(unittest.TestCase):
-    def test_self_adoption_uses_required_verdict_for_both_events(self):
+    def test_self_adoption_uses_required_verdict_for_all_events(self):
         ci = load('ci.yml')
         self.assertIn('pull_request', ci['on'])
         self.assertIn('merge_group', ci['on'])
+        self.assertEqual(ci['on']['push'], {'branches': ['main']})
         jobs = ci['jobs']
         self.assertEqual(jobs['stack-conformance']['uses'], './.github/workflows/stack-conformance.yml')
         verdict = jobs['ci-ok']
